@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Airplay2PC settings</title>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div class="eyebrow">AIRPLAY2PC</div>
+      <h1>Receiver settings</h1>
+      <p>Manage your AirPlay receiver and Windows audio setup.</p>
+    </header>
+
+    <section class="panel receiver-panel" aria-labelledby="receiver-heading">
+      <div class="section-heading">
+        <div>
+          <h2 id="receiver-heading">Receiver</h2>
+          <p id="receiver-status">Loading status…</p>
+        </div>
+        <span id="state-indicator" class="indicator" aria-hidden="true"></span>
+      </div>
+      <p id="receiver-error" class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" data-action="start">Start</button>
+        <button type="button" data-action="stop">Stop</button>
+        <button type="button" data-action="restart">Restart</button>
+      </div>
+    </section>
+
+    <form id="settings-form" class="panel">
+      <h2>AirPlay setup</h2>
+      <label for="receiver-name">Receiver name</label>
+      <input id="receiver-name" name="name" maxlength="63" required>
+
+      <label for="network-interface">LAN interface</label>
+      <select id="network-interface" name="interface" required>
+        <option value="">Choose your home LAN…</option>
+      </select>
+      <p class="hint">Choose your physical Wi-Fi or Ethernet adapter. Avoid VPN and virtual adapters.</p>
+
+      <label for="output-delay">Output delay (ms)</label>
+      <input id="output-delay" name="output_delay_ms" type="number" min="0" max="2000" step="1" required>
+      <p class="hint">0–2000 ms. Higher values play later. A fixed delay does not correct clock drift.</p>
+
+      <label class="check-row" for="diagnostics">
+        <input id="diagnostics" name="diagnostics" type="checkbox">
+        <span>Record timing diagnostics</span>
+      </label>
+      <label class="check-row" for="startup-enabled">
+        <input id="startup-enabled" name="startup_enabled" type="checkbox">
+        <span>Start receiver at Windows login</span>
+      </label>
+
+      <div class="actions save-actions">
+        <button type="submit" class="primary">Save and apply</button>
+      </div>
+    </form>
+
+    <footer>
+      <button type="button" id="open-logs" class="secondary">Open logs</button>
+      <button type="button" id="close-settings" class="secondary">Close</button>
+    </footer>
+    <p id="message" role="status" aria-live="polite"></p>
+  </main>
+  <script src="settings.js"></script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+diff --git a/ap2-receiver.py b/ap2-receiver.py
+--- a/ap2-receiver.py
++++ b/ap2-receiver.py
+@@ -30,2 +30,6 @@
+ from ap2.sdphandler import SDPHandler
+-
++from tray_app.now_playing import (
++    clear_now_playing, publish_airplay_progress, publish_dmap_metadata,
++    publish_now_playing, publish_now_playing_artwork,
++)
++
+@@ -411,9 +415,19 @@
+         self.send_header("Public",
+-                         "ANNOUNCE, SETUP, RECORD, PAUSE, FLUSH"
+-                         "FLUSHBUFFERED, TEARDOWN, OPTIONS, POST, GET, PUT"
+-                         "SETPEERSX"
+-                         "SETMAGICCOOKIE"
++                         "ANNOUNCE, SETUP, RECORD, PAUSE, FLUSH, "
++                         "FLUSHBUFFERED, TEARDOWN, OPTIONS, POST, GET, PUT, "
++                         "SETPEERSX, SETMAGICCOOKIE, "
++                         "LOUDNESSNORMALIZATION"
+                          )
+         self.end_headers()
+ 
++    def do_LOUDNESSNORMALIZATION(self):
++        content_len = int(self.headers.get("Content-Length", 0))
++        if content_len > 0:
++            self.rfile.read(content_len)
++        self.logger.info(f'{self.command}: {self.path}')
++        self.send_response(200)
++        self.send_header("Server", self.version_string())
++        self.send_header("CSeq", self.headers["CSeq"])
++        self.end_headers()
++
+     def do_ANNOUNCE(self):
+@@ -687,5 +701,8 @@
+                     elif pp[0] == b"progress":
+                         # startTimeStamp, currentTimeStamp, stopTimeStamp
++                        if not publish_airplay_progress(pp[1]):
++                            self.logger.debug(
++                                'AirPlay progress had no usable track duration')
+                         try:
+                             for s in self.server.streams:
+                                 s.getAudioConnection().send(f"progress-{pp[1].decode('utf8').lstrip(' ')}")
+@@ -699,5 +716,6 @@
+         elif content_type.startswith(HTTP_CT_IMAGE):
+             if content_len > 0:
+                 body = self.rfile.read(content_len)
++                publish_now_playing_artwork(body)
+ 
+                 """
+@@ -710,3 +728,5 @@
+         elif content_type == HTTP_CT_DMAP:
+             if content_len > 0:
+-                self.logger.info(parse_dxxp(self.rfile.read(content_len)))
++                body = self.rfile.read(content_len)
++                publish_dmap_metadata(body)
++                self.logger.info(parse_dxxp(body))
+@@ -895,2 +915,3 @@
+                 plist = readPlistFromString(body)
++                publish_now_playing(plist)
+                 newin = []
+@@ -1346,3 +1367,4 @@
+     args = parser.parse_args()
+ 
++    clear_now_playing()
+     DEBUG = args.debug

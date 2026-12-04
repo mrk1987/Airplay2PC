@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Make Electron the main interface for the player, receiver lifecycle, settings
+  and logs. Pass validated settings at startup and include a checksum-verified
+  Electron runtime in the online installer.
+- Add compact and expanded player layouts, now-playing details, artwork,
+  playback progress, and Windows output volume and mute controls.
+- Show sender-reported AirPlay track progress and use embedded artwork or
+  best-effort Apple/Deezer cover lookup.
+- Prefer shared WASAPI output at the Windows endpoint mix rate, with a fallback
+  to the existing output path when WASAPI is unavailable.
+- Base the connection indicator on an established AirPlay control connection,
+  and consume and acknowledge the sender's `LOUDNESSNORMALIZATION` request.
+- Extend automated checks to cover the receiver patches and Electron player.
+
 ## 0.1.1 - 2026-11-02
 
 - Start the receiver automatically when opening the app.

@@ -1,0 +1,112 @@
+--- a/ap2/connections/audio.py
++++ b/ap2/connections/audio.py
+@@ -16,6 +16,50 @@
+ 
+ 
+ from ..utils import get_file_logger, get_screen_logger, get_free_socket
++
++
++AUDIO_FRAMES_PER_BUFFER = 2048
++WASAPI_FRAMES_PER_BUFFER = 1024
++
++
++def open_audio_sink(pa, sample_width, channels, source_rate, logger):
++    """Prefer Windows' shared WASAPI mix format, retaining a safe MME fallback."""
++    try:
++        host = pa.get_host_api_info_by_type(pyaudio.paWASAPI)
++        device_index = int(host['defaultOutputDevice'])
++        if device_index != pyaudio.paNoDevice:
++            device_info = pa.get_device_info_by_index(device_index)
++            output_rate = round(device_info['defaultSampleRate'])
++            if output_rate <= 0 or device_info['maxOutputChannels'] < channels:
++                raise ValueError('WASAPI default output format is unsupported')
++            stream = pa.open(
++                format=pa.get_format_from_width(sample_width),
++                channels=channels,
++                rate=output_rate,
++                output=True,
++                output_device_index=device_index,
++                frames_per_buffer=WASAPI_FRAMES_PER_BUFFER,
++            )
++            logger.info(
++                'Using WASAPI shared output: %s, %d Hz, %d-frame buffer',
++                device_info['name'], output_rate, WASAPI_FRAMES_PER_BUFFER)
++            return stream, output_rate, 'WASAPI', device_info
++    except (OSError, ValueError, KeyError, TypeError) as exc:
++        logger.warning('WASAPI output unavailable; falling back to default output: %s', exc)
++
++    stream = pa.open(
++        format=pa.get_format_from_width(sample_width),
++        channels=channels,
++        rate=source_rate,
++        output=True,
++        # Keep the fallback buffer larger than a maximum realtime packet.
++        frames_per_buffer=AUDIO_FRAMES_PER_BUFFER,
++    )
++    device_info = pa.get_default_output_device_info()
++    logger.info(
++        'Using default PortAudio output: %s, %d Hz, %d-frame buffer',
++        device_info['name'], source_rate, AUDIO_FRAMES_PER_BUFFER)
++    return stream, source_rate, 'default', device_info
+ 
+ 
+ class RTP:
+@@ -467,14 +511,10 @@
+     def init_audio_sink(self):
+         codecLatencySec = 0
+         self.pa = pyaudio.PyAudio()
+-        # frames_per_buffer must exceed a whole realtime packet (up to 1024 samples);
+-        # with 4 the writes block and self-pace ~30% slower than realtime (drift + resend storm).
+-        self.sink = self.pa.open(format=self.pa.get_format_from_width(2),
+-                                 channels=self.channel_count,
+-                                 rate=self.sample_rate,
+-                                 output=True,
+-                                 frames_per_buffer=2048,
+-                                 )
++        self.sink, self.output_sample_rate, self.output_backend, output_device = (
++            open_audio_sink(
++                self.pa, 2, self.channel_count, self.sample_rate,
++                self.audio_screen_logger))
+         # nice Python3 crash if we don't check self.sink is null. Not harmful, but should check.
+         if not self.sink:
+             exit()
+@@ -537,18 +577,21 @@
+             # Sink is 16-bit; 24-bit ALAC streams must be converted, not passed through.
+             format=av.AudioFormat('s16').packed,
+             layout='mono' if self.channel_count == 1 else 'stereo',
+-            rate=self.sample_rate,
++            rate=self.output_sample_rate,
+         )
+ 
+-        audioDevicelatency = \
+-            self.pa.get_default_output_device_info()['defaultLowOutputLatency']
+-        # defaultLowOutputLatency or defaultHighOutputLatency
+-        self.audio_screen_logger.debug(f"audioDevicelatency (sec): {audioDevicelatency:0.5f}")
++        audioDeviceLatencyHint = output_device['defaultLowOutputLatency']
++        self.audio_screen_logger.debug(
++            f"device default low-latency hint (sec): {audioDeviceLatencyHint:0.5f}")
+         pyAudioDelay = self.sink.get_output_latency()
+-        self.audio_screen_logger.debug(f"pyAudioDelay (sec): {pyAudioDelay:0.5f}")
++        self.audio_screen_logger.debug(
++            f"PortAudio stream output latency (sec): {pyAudioDelay:0.5f}")
+         ptpDelay = 0.002
+-        self.sample_delay = pyAudioDelay + audioDevicelatency + codecLatencySec + ptpDelay
+-        self.audio_screen_logger.info(f"Total sample_delay (sec): {self.sample_delay:0.5f}")
++        # PortAudio's stream latency already reflects the selected device's
++        # default latency; do not add the device hint a second time.
++        self.sample_delay = pyAudioDelay + codecLatencySec + ptpDelay
++        self.audio_screen_logger.info(
++            f"Output timing estimate (sec): {self.sample_delay:0.5f}")
+ 
+     def decrypt(self, rtp):
+         data = b''
+@@ -611,7 +654,8 @@
+                 if delay_ms:
+                     from timing.output_delay import PcmDelay
+                     if getattr(self, '_output_delay', None) is None:
+-                        self._output_delay = PcmDelay(delay_ms, self.sample_rate, self.channel_count)
++                        self._output_delay = PcmDelay(
++                            delay_ms, self.output_sample_rate, self.channel_count)
+                     pcm = self._output_delay.process(pcm)
+                 return pcm
+             except ValueError as e:

@@ -31,7 +31,7 @@ try {
     }
     Write-Host 'Airplay2PC setup'
     Write-Host "Destination: $installRoot"
-    Write-Host 'Setup downloads Python, dependencies and the experimental upstream receiver.'
+    Write-Host 'Setup downloads Python, Electron, dependencies and the experimental upstream receiver.'
     Write-Host 'The upstream receiver has no licence file; see docs/THIRD_PARTY.md for details.'
     New-Item -ItemType Directory -Force -Path $installRoot | Out-Null
     $work = Join-Path $installRoot '.setup'
@@ -43,6 +43,22 @@ try {
     }
     Copy-Item -LiteralPath $payload -Destination (Join-Path $work 'payload.zip')
     Expand-Archive -LiteralPath (Join-Path $work 'payload.zip') -DestinationPath $installRoot
+
+    if ($manifest.electron_version -notmatch '^\d+\.\d+\.\d+$' -or
+        $manifest.electron_sha256 -notmatch '^[0-9a-f]{64}$') {
+        throw 'Installer manifest has an invalid Electron runtime pin.'
+    }
+    Write-Host "Downloading the verified Electron $($manifest.electron_version) runtime..."
+    $electronZipName = "electron-v$($manifest.electron_version)-win32-x64.zip"
+    $electronZip = Join-Path $work $electronZipName
+    $electronUrl = "https://github.com/electron/electron/releases/download/v$($manifest.electron_version)/$electronZipName"
+    Get-Verified $electronUrl $electronZip $manifest.electron_sha256
+    $electronRuntime = Join-Path $installRoot 'electron\runtime'
+    New-Item -ItemType Directory -Force -Path $electronRuntime | Out-Null
+    Expand-Archive -LiteralPath $electronZip -DestinationPath $electronRuntime
+    if (-not (Test-Path -LiteralPath (Join-Path $electronRuntime 'electron.exe'))) {
+        throw 'The downloaded Electron archive did not contain electron.exe.'
+    }
 
     Write-Host 'Downloading the setup tool...'
     Get-Verified 'https://github.com/astral-sh/uv/releases/download/0.12.15/uv-x86_64-pc-windows-msvc.zip' (Join-Path $work 'uv.zip') '477bd99a84e34891f2bd4c9152ddeb74e971accccbc59c0f0301f11f08a32d46'
@@ -69,11 +85,14 @@ try {
         (Join-Path $installRoot 'patches\windows-playback.patch'),
         (Join-Path $installRoot 'patches\timing-diagnostics.patch'),
         (Join-Path $installRoot 'patches\output-delay.patch'),
-        (Join-Path $installRoot 'patches\network-discovery.patch'))
+        (Join-Path $installRoot 'patches\network-discovery.patch'),
+        (Join-Path $installRoot 'patches\wasapi-output.patch'),
+        (Join-Path $installRoot 'patches\airplay-progress.patch'))
     Invoke-Checked $python @((Join-Path $installRoot 'packaging\check_install.py'))
 
     & (Join-Path $installRoot 'packaging/Complete-Install.ps1') -InstallDirectory $installRoot -Version $manifest.version -NoShortcut:$NoShortcut
-    Write-Host 'Installed. Launching the app starts the receiver. Choose a LAN interface in Settings if asked.'
+    Write-Host 'Installed. The Electron window opens with player controls and receiver settings.'
+    Write-Host 'Choose a LAN interface in Settings if asked; the receiver starts automatically after saving.'
     Write-Host 'Allow Python on your private network if Windows asks about the firewall.'
     if (-not $NoLaunch) { & (Join-Path $installRoot 'packaging\Start-Tray.ps1') -Settings }
     exit 0

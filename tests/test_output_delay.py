@@ -39,7 +39,7 @@ class DelayTests(unittest.TestCase):
         import av
         from ap2.connections.audio import Audio
         audio = Audio.__new__(Audio)
-        audio.sample_rate, audio.channel_count = 48000, 2
+        audio.sample_rate, audio.output_sample_rate, audio.channel_count = 44100, 48000, 2
         audio.audio_screen_logger = logging.getLogger('delay-test')
         audio.decrypt = lambda _: b'encoded'
         frame = av.AudioFrame(format='s16',layout='stereo',samples=480)

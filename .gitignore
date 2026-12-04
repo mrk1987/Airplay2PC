@@ -13,6 +13,13 @@
 !assets/icons/README.md
 !tray_app/
 !tray_app/*.py
+!electron/
+!electron/*.json
+!electron/*.js
+!electron/*.html
+!electron/*.css
+!electron/test/
+!electron/test/*.js
 !tests/
 !tests/test_*.py
 !patches/

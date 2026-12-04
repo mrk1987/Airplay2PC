@@ -1,7 +1,11 @@
 # Third-party code and assets
 
-The MIT licence covers my original code and documentation in this repository.
-It does not change the rights to third-party code, patch context or trademarks.
+The original Airplay2PC project and its existing code are by Andreas (mrk1987)
+and are licensed under MIT as stated in [LICENSE](../LICENSE). This repository
+is a contribution branch based on that project. The Wunderebs copyright notice
+applies only to contributions made in this branch; it does not claim ownership
+of the upstream idea or pre-existing implementation. The MIT licence does not
+change the rights to third-party code, patch context or trademarks.
 
 ## Receiver
 
@@ -24,9 +28,15 @@ Airplay2PC is independent and is not affiliated with or endorsed by those compan
 
 ## Installer dependencies
 
-Setup downloads uv, a managed CPython runtime, the receiver and Python packages.
-Those projects retain their own licences. Downloads of uv and the receiver are
-checked against pinned SHA-256 hashes. The package requirements include hashes.
+Setup downloads uv, a managed CPython runtime, Electron, the receiver and Python
+packages. Those projects retain their own licences. Downloads of uv, Electron
+and the receiver are checked against pinned SHA-256 hashes. The package
+requirements include hashes. Electron's archive includes its licence and
+Chromium third-party notices.
+
+The Windows runtime is pinned to Electron 39.8.10. Its upstream x64 archive
+SHA-256 is recorded in `packaging/build_release.py` and copied into the
+generated installer manifest.
 
 The Windows installer includes a CPython 3.12 x64 wheel for netifaces 0.11.0
 so setup does not need a C compiler. Its MIT licence is included inside the

@@ -19,6 +19,11 @@ I made while getting playback working.
 - Route iPhone volume commands to the Windows playback process rather than the
   network-control process, which owns no audio session. The slider now controls
   PC volume in my setup.
+- Prefer shared WASAPI output at the Windows endpoint mix rate with a 1024-frame
+  buffer; resample decoded audio when the AirPlay rate differs. Fall back to the
+  default output at the source rate with a 2048-frame buffer if WASAPI cannot open.
+- Estimate output timing from PortAudio's opened-stream latency instead of adding
+  the endpoint latency hint a second time.
 - Remove unconditional plaintext and WAV recording from playback. Existing recordings stay local.
 
 Seven regression tests pass, including nonzero stereo ALAC roundtrips for 16/24-bit
