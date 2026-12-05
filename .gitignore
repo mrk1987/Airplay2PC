@@ -54,3 +54,7 @@
 **/*.p12
 **/__pycache__/
 **/*.pyc
+
+# Secrets: local-only, never committed (/.secrets convention)
+/.secrets/*
+!/.secrets/.gitkeep
