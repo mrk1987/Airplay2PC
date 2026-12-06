@@ -11,6 +11,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
@@ -28,7 +31,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           git -C vendor/airplay2-receiver checkout 6c343d3679ddb561c61566985acaaf587d0a3bd3
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          .venv/Scripts/python.exe packaging/apply_patches.py vendor/airplay2-receiver patches/windows-playback.patch patches/timing-diagnostics.patch patches/output-delay.patch patches/network-discovery.patch
+          .venv/Scripts/python.exe packaging/apply_patches.py vendor/airplay2-receiver patches/windows-playback.patch patches/timing-diagnostics.patch patches/output-delay.patch patches/network-discovery.patch patches/wasapi-output.patch patches/airplay-progress.patch
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Run regressions
         shell: pwsh
@@ -42,3 +45,6 @@ jobs:
             [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors) | Out-Null
             if ($errors) { throw ($errors | Out-String) }
           }
+      - name: Run Electron tests
+        working-directory: electron
+        run: npm test

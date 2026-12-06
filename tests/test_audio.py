@@ -5,9 +5,13 @@ from pathlib import Path
 import sys
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'vendor' / 'airplay2-receiver'))
 import av
-from ap2.connections.audio import Audio, AirplayAudFmt, RTPRealtimeBuffer
+from ap2.connections.audio import (
+    AUDIO_FRAMES_PER_BUFFER, WASAPI_FRAMES_PER_BUFFER, Audio, AirplayAudFmt,
+    RTPRealtimeBuffer, open_audio_sink,
+)
 
 
 def packet(seq):
@@ -47,6 +51,92 @@ class BufferTests(unittest.TestCase):
         b.append(SimpleNamespace(sequence_no=1, timestamp=0xffffff00))
         b.append(SimpleNamespace(sequence_no=2, timestamp=96))
         self.assertEqual(b.ts_diff, 352)
+
+
+class OutputDeviceTests(unittest.TestCase):
+    class FakePyAudio:
+        def __init__(self, *, output_rate=48000, fail_wasapi=False):
+            self.output_rate = output_rate
+            self.fail_wasapi = fail_wasapi
+            self.open_calls = []
+
+        def get_host_api_info_by_type(self, _host_type):
+            return {'defaultOutputDevice': 17}
+
+        def get_device_info_by_index(self, index):
+            self.assert_index(index, 17)
+            return {
+                'name': 'WASAPI default',
+                'defaultSampleRate': self.output_rate,
+                'defaultLowOutputLatency': 0.003,
+                'maxOutputChannels': 2,
+            }
+
+        def get_default_output_device_info(self):
+            return {
+                'name': 'MME default',
+                'defaultLowOutputLatency': 0.09,
+                'maxOutputChannels': 2,
+            }
+
+        def get_format_from_width(self, width):
+            return width
+
+        def open(self, **kwargs):
+            self.open_calls.append(kwargs)
+            if self.fail_wasapi and kwargs.get('output_device_index') is not None:
+                raise OSError('WASAPI endpoint is busy')
+            return SimpleNamespace(get_output_latency=lambda: 0.043)
+
+        @staticmethod
+        def assert_index(actual, expected):
+            if actual != expected:
+                raise AssertionError(f'expected device {expected}, got {actual}')
+
+    def test_prefers_wasapi_and_uses_its_mix_rate(self):
+        pa = self.FakePyAudio()
+        stream, rate, backend, device = open_audio_sink(
+            pa, 2, 2, 44100, logging.getLogger('test'))
+        self.assertEqual(rate, 48000)
+        self.assertEqual(backend, 'WASAPI')
+        self.assertEqual(device['name'], 'WASAPI default')
+        self.assertIsNotNone(stream)
+        self.assertEqual(len(pa.open_calls), 1)
+        self.assertEqual(pa.open_calls[0]['rate'], 48000)
+        self.assertEqual(pa.open_calls[0]['frames_per_buffer'], WASAPI_FRAMES_PER_BUFFER)
+
+    def test_falls_back_to_existing_default_on_wasapi_open_error(self):
+        pa = self.FakePyAudio(fail_wasapi=True)
+        stream, rate, backend, device = open_audio_sink(
+            pa, 2, 2, 44100, logging.getLogger('test'))
+        self.assertIsNotNone(stream)
+        self.assertEqual(rate, 44100)
+        self.assertEqual(backend, 'default')
+        self.assertEqual(device['name'], 'MME default')
+        self.assertEqual([call['rate'] for call in pa.open_calls], [48000, 44100])
+        self.assertEqual(pa.open_calls[1]['frames_per_buffer'], AUDIO_FRAMES_PER_BUFFER)
+
+    def test_audio_resampler_uses_mix_rate_and_stream_latency_only(self):
+        audio = Audio.__new__(Audio)
+        audio.audio_screen_logger = logging.getLogger('test')
+        audio.af = AirplayAudFmt.PCM_44100_16_2.name
+        audio.audio_format = AirplayAudFmt.PCM_44100_16_2.value
+        audio.sample_rate = 44100
+        audio.channel_count = 2
+        audio.sample_size = 16
+        audio.spf = 1024
+        audio.audio_params = None
+        stream = SimpleNamespace(get_output_latency=lambda: 0.043)
+        device_info = {'defaultLowOutputLatency': 0.09}
+
+        with patch('ap2.connections.audio.pyaudio.PyAudio'), \
+                patch('ap2.connections.audio.open_audio_sink',
+                      return_value=(stream, 48000, 'WASAPI', device_info)), \
+                patch('ap2.connections.audio.av.AudioResampler') as resampler:
+            audio.init_audio_sink()
+
+        self.assertEqual(resampler.call_args.kwargs['rate'], 48000)
+        self.assertAlmostEqual(audio.sample_delay, 0.045)
 
 
 class DecodeTests(unittest.TestCase):
@@ -89,6 +179,10 @@ class DecodeTests(unittest.TestCase):
                                                     ((i * 97 + 1000) % 20000) - 10000)
                                         for i in range(samples))
                     self.assertEqual(pcm, expected)
+
+    def test_output_buffer_is_smaller_than_previous_four_packet_queue(self):
+        self.assertEqual(AUDIO_FRAMES_PER_BUFFER, 2048)
+        self.assertGreater(AUDIO_FRAMES_PER_BUFFER, 1024)
 
     def test_multiple_and_empty_resampler_outputs(self):
         audio = Audio.__new__(Audio)

@@ -141,7 +141,7 @@ index 5500a7f..da11a3d 100644
                                   rate=self.sample_rate,
                                   output=True,
 -                                 frames_per_buffer=4,
-+                                 frames_per_buffer=4096,
++                                 frames_per_buffer=2048,
                                   )
          # nice Python3 crash if we don't check self.sink is null. Not harmful, but should check.
          if not self.sink:

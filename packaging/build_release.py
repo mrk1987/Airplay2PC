@@ -9,6 +9,8 @@ import zipfile
 from windows_icon import replace_icon
 
 ROOT = Path(__file__).resolve().parents[1]
+ELECTRON_VERSION = '39.8.10'
+ELECTRON_X64_SHA256 = '4478410a35a8399b7745085096695a37877f176755182a71e27eddc245cd98d5'
 
 
 def digest(path):
@@ -22,8 +24,9 @@ def sources():
     required = roots | {'docs/THIRD_PARTY.md', 'docs/CHANGELOG.md', 'docs/SECURITY.md',
         'packaging/VERSION', 'packaging/requirements-tray.txt', 'packaging/requirements-windows.txt',
         'packaging/requirements-release.txt', 'packaging/Install-Tray.ps1',
-        'packaging/Start-Tray.ps1', 'packaging/Start-Airplay.ps1', 'packaging/Test-Airplay.ps1'}
-    folders = {'assets', 'docs', 'packaging', 'patches', 'tests', 'timing', 'tools', 'tray_app', '.github'}
+        'packaging/Start-Tray.ps1', 'packaging/Start-Airplay.ps1', 'packaging/Test-Airplay.ps1',
+        'patches/wasapi-output.patch', 'patches/airplay-progress.patch'}
+    folders = {'assets', 'docs', 'electron', 'packaging', 'patches', 'tests', 'timing', 'tools', 'tray_app', '.github'}
     result = []
     for name in filter(None, tracked):
         path = Path(name)
@@ -69,6 +72,12 @@ def build(wheel, output, compile_installer=True):
     lock = (ROOT / 'packaging/requirements-release.txt').read_text()
     if digest(wheel) not in lock:
         raise ValueError('The wheel hash must appear in requirements-release.txt')
+    electron = json.loads((ROOT / 'electron/package.json').read_text(encoding='utf-8'))
+    if electron.get('devDependencies', {}).get('electron') != ELECTRON_VERSION:
+        raise ValueError('The Electron package version must match the pinned installer runtime')
+    electron_lock = json.loads((ROOT / 'electron/package-lock.json').read_text(encoding='utf-8'))
+    if electron_lock.get('packages', {}).get('node_modules/electron', {}).get('version') != ELECTRON_VERSION:
+        raise ValueError('The Electron lockfile must match the pinned installer runtime')
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
     package = output / 'installer-input'
@@ -86,7 +95,12 @@ def build(wheel, output, compile_installer=True):
                                  (licence_file, 'wheels/netifaces-LICENSE.txt')])
     for name in ('Setup.cmd', 'Setup.ps1'):
         (package / name).write_bytes((ROOT / 'packaging' / name).read_bytes())
-    manifest = {'version': version, 'payload_sha256': digest(payload)}
+    manifest = {
+        'version': version,
+        'payload_sha256': digest(payload),
+        'electron_version': ELECTRON_VERSION,
+        'electron_sha256': ELECTRON_X64_SHA256,
+    }
     (package / 'manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
     exe = output / f'Airplay2PC-{version}-Setup.exe'
     names = ('Setup.cmd', 'Setup.ps1', 'payload.zip', 'manifest.json')

@@ -19,9 +19,7 @@ New-Item -ItemType Directory -Force -Path $runtime | Out-Null
 Push-Location $runtime
 try {
     $env:AIRPLAY2PC_OUTPUT_DELAY_MS = [string]$OutputDelayMs
-    if ($TimingDiagnostics -or $OutputDelayMs -gt 0) {
-        $env:PYTHONPATH = if ($previousPythonPath) { $projectRoot + [IO.Path]::PathSeparator + $previousPythonPath } else { $projectRoot }
-    }
+    $env:PYTHONPATH = if ($previousPythonPath) { $projectRoot + [IO.Path]::PathSeparator + $previousPythonPath } else { $projectRoot }
     if ($TimingDiagnostics) {
         $env:AIRPLAY_TIMING_LOG_DIR = Join-Path $projectRoot 'runtime/timing'
         & $python -c 'from timing.clock import validate_clock; validate_clock()'

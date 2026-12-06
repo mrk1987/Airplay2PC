@@ -2,11 +2,14 @@
 
 The 0.1 installer is a Windows x64 online setup package, built with Windows'
 built-in IExpress tool. It installs under `%LOCALAPPDATA%\Programs\Airplay2PC`.
-It downloads a private Python 3.12 runtime, hash-locked packages and the pinned
-upstream receiver. Python and Git don't need to be installed beforehand.
+It downloads a verified Electron 39.8.10 runtime, private Python 3.12 runtime,
+hash-locked packages and the pinned upstream receiver. Python, Node.js and Git
+don't need to be installed beforehand.
 
-The receiver is fetched at setup time because its upstream revision has no
-licence file. It isn't bundled in the EXE. See [Third-party notes](THIRD_PARTY.md).
+The Electron runtime and receiver are fetched at setup time. Electron's archive
+is pinned by version and SHA-256; the receiver is fetched because its upstream
+revision has no licence file and isn't bundled in the EXE. See
+[Third-party notes](THIRD_PARTY.md).
 
 The installer is unsigned. Windows may show an unknown-publisher warning.
 Check the download against `SHA256SUMS.txt` before running it.
@@ -38,10 +41,10 @@ checksums.
 Run `packaging/Test-Airplay.ps1`. Check the PowerShell scripts parse without errors.
 Install into an empty directory with a space in its name, using
 `installer-input/Setup.ps1 -InstallDirectory PATH -NoShortcut -NoLaunch`.
-This downloads dependencies without starting the receiver or modifying the
-Start menu. Run the installed copy's tests too.
+This downloads Electron and Python dependencies without starting the receiver
+or modifying the Start menu. Run the installed copy's tests too.
 
-Also check the EXE extracts the expected four files, that a corrupt payload
+Also check the EXE extracts the expected setup files, that a corrupt payload
 fails before installing, and that an occupied destination is rejected.
 A fresh Windows VM is still the best test of the complete click-through,
 firewall prompt and uninstall flow.

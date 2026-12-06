@@ -1,6 +1,6 @@
-"""Windows tray UI. Native menus and ttk settings; receiver work stays off UI thread."""
-from pathlib import Path
+"""Windows tray lifecycle manager; user-facing windows are in Electron."""
 import argparse
+import base64
 import hashlib
 import json
 import logging
@@ -8,13 +8,14 @@ from logging.handlers import RotatingFileHandler
 import os
 import queue
 import sys
+import subprocess
 import threading
 import tkinter as tk
-from tkinter import ttk, messagebox
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from PIL import Image, ImageTk
+from PIL import Image
 import pystray
 from tray_app import settings
 from tray_app.controller import Controller
@@ -27,23 +28,18 @@ class App:
         self.events = events or {}
         self.root = tk.Tk()
         self.root.withdraw()
-        self.root.title('Airplay2PC')
-        with Image.open(ROOT/'assets/icons/Airplay2PC-logo.png') as source:
-            self.window_icons = [ImageTk.PhotoImage(source.resize((size,size),Image.Resampling.LANCZOS), master=self.root)
-                                 for size in (256,128,64,48,32,24,16)]
-        self.root.iconphoto(True, *self.window_icons)
         self.actions = queue.Queue()
         self.controller = Controller()
         self.busy = False
         self.pending_action = None
-        self.quitting = False
-        self.dialog = None
+        self.player_process = None
+        self.startup_error = ''
         try:
             self.config = settings.load()
         except (ValueError, OSError) as exc:
             logging.exception('Cannot load tray settings')
             self.config = dict(name='PC AirPlay', interface='', diagnostics=False, output_delay_ms=0)
-            self.root.after(300, lambda error=str(exc): messagebox.showerror('Airplay2PC settings', error, parent=self.root))
+            self.startup_error = str(exc)
         self.icon = pystray.Icon('Airplay2PC', Image.open(ROOT/'assets/icons/Airplay2PC-icon.png'),
                                 'Airplay2PC — Stopped', self.menu())
         threading.Thread(target=self.icon.run, daemon=True).start()
@@ -51,16 +47,13 @@ class App:
         self.schedule_startup(show_settings=show_settings, autostart=autostart)
 
     def schedule_startup(self, *, show_settings, autostart):
-        self.start_when_configured = autostart and not self.config['interface']
-        if show_settings or self.start_when_configured:
-            self.root.after(300, self.settings_dialog)
+        open_settings = show_settings or not self.config['interface']
+        if autostart:
+            self.root.after(350, lambda: self.show_audio_controls(show_settings=open_settings))
+        elif open_settings:
+            self.root.after(350, lambda: self.show_audio_controls(show_settings=True))
         if autostart and self.config['interface']:
             self.root.after(400, lambda: self.run_operation('start'))
-
-    def start_after_settings(self):
-        if self.start_when_configured and self.config['interface']:
-            self.start_when_configured = False
-            self.run_operation('start')
 
     def enqueue(self, action):
         return lambda *_: self.actions.put(action)
@@ -69,14 +62,8 @@ class App:
         item = pystray.MenuItem
         return pystray.Menu(
             item(lambda _: 'Status: '+self.controller.state, None, enabled=False),
-            item('Start', self.enqueue('start'), enabled=lambda _: not self.busy and self.controller.state in ('Stopped','Failed')),
-            item('Stop', self.enqueue('stop'), enabled=lambda _: not self.busy and self.controller.state in ('Ready','Failed')),
-            item('Restart', self.enqueue('restart'), enabled=lambda _: not self.busy and self.controller.state == 'Ready'),
-            pystray.Menu.SEPARATOR,
-            item('Settings…', self.enqueue('settings'), default=True, enabled=lambda _: not self.busy),
-            item('Open logs', self.enqueue('logs')),
-            item('Timing diagnostics', self.enqueue('diagnostics'), checked=lambda _: self.config['diagnostics'], enabled=lambda _: not self.busy),
-            item('Start at login', self.enqueue('startup'), checked=lambda _: settings.startup_enabled(), enabled=lambda _: not self.busy),
+            item('Open Airplay2PC', self.enqueue('audio'), default=True),
+            item('Settings…', self.enqueue('settings')),
             pystray.Menu.SEPARATOR,
             item('Quit and stop receiver', self.enqueue('quit'), enabled=lambda _: not self.busy))
 
@@ -91,7 +78,10 @@ class App:
 
         def work():
             try:
-                if action in ('stop','quit'):
+                if action == 'quit':
+                    self.close_audio_controls()
+                    self.controller.stop()
+                elif action == 'stop':
                     self.controller.stop()
                 else:
                     getattr(self.controller, action)(dict(self.config))
@@ -114,7 +104,7 @@ class App:
                     _, operation, error = action
                     self.busy = False
                     if error:
-                        messagebox.showerror('Airplay2PC', error, parent=self.dialog or self.root)
+                        self.icon.notify(error, 'Airplay2PC')
                     if operation == 'quit' and not error:
                         self.icon.stop()
                         self.root.destroy()
@@ -125,21 +115,22 @@ class App:
                 elif action in ('start','stop','restart','quit'):
                     self.run_operation(action)
                 elif action == 'settings':
-                    self.settings_dialog()
-                elif action == 'logs':
-                    os.startfile(ROOT/'runtime')
-                elif action in ('diagnostics','startup'):
+                    self.show_audio_controls(show_settings=True)
+                elif action == 'audio':
+                    self.show_audio_controls()
+                elif action == 'apply-settings':
                     try:
-                        if action == 'startup':
-                            settings.set_startup(not settings.startup_enabled())
+                        self.config = settings.load()
+                        self.startup_error = ''
+                        if self.config['interface']:
+                            action_to_run = 'restart' if self.controller.state == 'Ready' else 'start'
+                            self.run_operation(action_to_run)
                         else:
-                            updated = dict(self.config, diagnostics=not self.config['diagnostics'])
-                            settings.save(updated)
-                            self.config = updated
-                            if self.controller.state == 'Ready':
-                                self.icon.notify('Timing diagnostics will change after Restart.', 'Airplay2PC')
+                            self.icon.notify('Choose a LAN interface in Settings to start the receiver.', 'Airplay2PC')
                     except (ValueError, OSError) as exc:
-                        messagebox.showerror('Airplay2PC', str(exc), parent=self.root)
+                        logging.exception('Cannot apply Electron settings')
+                        self.startup_error = str(exc)
+                        self.icon.notify(str(exc), 'Airplay2PC settings')
                 self.icon.update_menu()
         except queue.Empty:
             pass
@@ -153,6 +144,8 @@ class App:
         status = dict(state=self.controller.state, error=self.controller.error,
                       receiver_pid=self.controller.process.pid if self.controller.process else None,
                       tray_pid=os.getpid(), busy=self.busy)
+        if self.startup_error:
+            status['error'] = self.startup_error
         try:
             path = ROOT/'runtime/tray-status.json'
             temporary = path.with_suffix('.tmp')
@@ -164,78 +157,52 @@ class App:
             logging.exception('Cannot write tray status')
         self.root.after(400, self.tick)
 
-    def settings_dialog(self):
-        if self.dialog is not None and self.dialog.winfo_exists():
-            self.dialog.lift()
+    def show_audio_controls(self, show_settings=False):
+        player_is_running = self.player_process is not None and self.player_process.poll() is None
+        if player_is_running and not show_settings:
             return
-        dialog = self.dialog = tk.Toplevel(self.root)
-        dialog.title('Airplay2PC settings')
-        dialog.iconphoto(False, *self.window_icons)
-        dialog.resizable(False, False)
-        dialog.columnconfigure(0, weight=1)
-        frame = ttk.Frame(dialog, padding=20)
-        frame.grid(sticky='nsew')
-        frame.columnconfigure(0, weight=1)
-        name = tk.StringVar(value=self.config['name'])
-        selected = tk.StringVar()
-        diagnostics = tk.BooleanVar(value=self.config['diagnostics'])
-        delay = tk.StringVar(value=str(self.config['output_delay_ms']))
-        startup = tk.BooleanVar(value=settings.startup_enabled())
-        ttk.Label(frame, text='Receiver name').grid(row=0, column=0, sticky='w')
-        entry = ttk.Entry(frame, textvariable=name, width=52)
-        entry.grid(row=1, column=0, sticky='ew', pady=(4,16))
-        ttk.Label(frame, text='LAN interface').grid(row=2, column=0, sticky='w')
+        electron = ROOT / 'electron/runtime/electron.exe'
+        if not electron.is_file():
+            electron = ROOT / 'electron/node_modules/electron/dist/electron.exe'
+        if not electron.is_file():
+            self.icon.notify(
+                'The Electron runtime is missing. Run Setup.ps1 or follow docs/development.md.',
+                'Airplay2PC')
+            return
+        settings_data = base64.urlsafe_b64encode(
+            json.dumps(self.config, separators=(',', ':')).encode('utf-8')
+        ).decode('ascii')
+        command = [str(electron), str(ROOT / 'electron'), '--settings-data=' + settings_data]
+        if show_settings:
+            command.append('--settings')
         try:
-            available = settings.interfaces()
-        except OSError:
-            available = []
-        choices = {f'{ip}  —  {guid}': guid for guid, ip, _ in available}
-        for label, guid in choices.items():
-            if guid == self.config['interface']:
-                selected.set(label)
-                break
-        combo = ttk.Combobox(frame, textvariable=selected, values=list(choices), state='readonly', width=65)
-        combo.grid(row=3, column=0, sticky='ew', pady=(4,6))
-        ttk.Label(frame, text='Choose your home LAN. Avoid VPN and virtual adapters.', wraplength=460).grid(row=4, column=0, sticky='w', pady=(0,16))
-        ttk.Label(frame, text='Output delay (ms)').grid(row=5, column=0, sticky='w')
-        ttk.Spinbox(frame, from_=0, to=2000, increment=10, textvariable=delay, width=10).grid(row=6, column=0, sticky='w', pady=(4,6))
-        ttk.Label(frame, text='0–2000 ms. Higher values play later. 0 adds no delay.', wraplength=460).grid(row=7, column=0, sticky='w', pady=(0,16))
-        ttk.Checkbutton(frame, text='Record timing diagnostics', variable=diagnostics).grid(row=8, column=0, sticky='w')
-        ttk.Checkbutton(frame, text='Start receiver at Windows login', variable=startup).grid(row=9, column=0, sticky='w', pady=(8,16))
-        ttk.Label(frame, text='Changes apply the next time the receiver starts.\nA fixed delay does not correct clock drift.', wraplength=460).grid(row=10, column=0, sticky='w', pady=(0,18))
-        buttons = ttk.Frame(frame)
-        buttons.grid(row=11, column=0, sticky='e')
+            process = subprocess.Popen(
+                command, cwd=ROOT / 'electron',
+                creationflags=subprocess.CREATE_NO_WINDOW,
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL)
+            if not player_is_running:
+                self.player_process = process
+        except OSError as exc:
+            self.icon.notify(str(exc), 'Airplay2PC')
 
-        def apply():
-            try:
-                if selected.get() not in choices:
-                    raise ValueError('Choose an available LAN interface.')
-                updated = settings.validate(dict(name=name.get(), interface=choices[selected.get()], diagnostics=diagnostics.get(), output_delay_ms=int(delay.get())))
-                settings.set_startup(startup.get())
-                settings.save(updated)
-                self.config = updated
-            except (ValueError, OSError) as exc:
-                messagebox.showerror('Airplay2PC settings', str(exc), parent=dialog)
-                return
-            dialog.destroy()
-            self.dialog = None
-            self.icon.update_menu()
-            self.start_after_settings()
-        ttk.Button(buttons, text='Cancel', command=dialog.destroy).pack(side='left', padx=(0,8))
-        ttk.Button(buttons, text='Save', command=apply).pack(side='left')
-        dialog.bind('<Return>', lambda _: apply())
-        dialog.bind('<Escape>', lambda _: dialog.destroy())
-        entry.focus_set()
-        dialog.update_idletasks()
-        width, height = dialog.winfo_reqwidth(), dialog.winfo_reqheight()
-        dialog.geometry(f'+{max(0,(dialog.winfo_screenwidth()-width)//2)}+{max(0,(dialog.winfo_screenheight()-height)//2)}')
-        dialog.lift()
+    def close_audio_controls(self):
+        if self.player_process is None or self.player_process.poll() is not None:
+            return
+        self.player_process.terminate()
+        try:
+            self.player_process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            logging.warning('Electron player did not close after receiver stop')
+            self.player_process.kill()
 
     def run(self):
         try:
             self.root.mainloop()
         finally:
             self.controller.stop()
+            if self.player_process is not None and self.player_process.poll() is None:
+                self.player_process.terminate()
             self.icon.stop()
             try:
                 (ROOT/'runtime/tray-status.json').write_text(json.dumps(dict(
@@ -250,7 +217,7 @@ def parse_launch_args(argv=None):
     parser.add_argument('--autostart', action='store_true', default=True)
     parser.add_argument('--no-autostart', action='store_false', dest='autostart',
                         help='Open the tray without starting the receiver')
-    parser.add_argument('--action', choices=('start','stop','restart','quit','settings'))
+    parser.add_argument('--action', choices=('start','stop','restart','quit','settings','apply-settings'))
     return parser.parse_args(argv)
 
 
@@ -274,7 +241,8 @@ def main():
     if args.action:
         mutex.close()
         return  # action-only invocation never starts a new receiver or tray
-    events = {action: NamedEvent(prefix+'-'+action) for action in ('start','stop','restart','quit','settings')}
+    events = {action: NamedEvent(prefix+'-'+action) for action in
+              ('start','stop','restart','quit','settings','apply-settings')}
     try:
         App(show_settings=args.settings, autostart=args.autostart, events=events).run()
     except Exception:

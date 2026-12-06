@@ -28,6 +28,20 @@ No leaks were found. The dependency check assessed all 24 pinned release
 packages and found no known advisories at those versions on 2026-11-02.
 These checks don't replace a full upstream security audit or a fresh Windows VM test.
 
+## Unreleased Electron interface and installer changes
+
+The tray now passes its validated settings to Electron at startup. Electron
+provides receiver lifecycle controls, settings, startup-at-login, diagnostics
+and log access alongside the player. The online installer downloads the pinned
+Electron 39.8.10 x64 archive and checks its SHA-256 before installing it; end
+users no longer need Node.js or npm.
+
+The current source passes 110 Python tests and 9 Electron tests. Installer
+PowerShell scripts parse successfully, and the local Electron runtime reports
+version 39.8.10. A full installer build and clean-machine installation were not
+run because this workspace has no Git metadata for the allowlisted release
+builder. A fresh Windows install and click-through still need verification.
+
 ## Playback and timing
 
 1. Exact nonzero ALAC PCM roundtrip and byte counts: zero differences. PASSED for

@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $env:PSModulePath = (Join-Path $PSHOME 'Modules') + [IO.Path]::PathSeparator + $env:PSModulePath
 $installRoot = [IO.Path]::GetFullPath($InstallDirectory).TrimEnd('\')
-foreach ($required in @('.venv/Scripts/python.exe','tray_app/app.py','packaging/Start-Tray.ps1','assets/icons/Airplay2PC-logo.ico')) {
+foreach ($required in @('.venv/Scripts/python.exe','tray_app/app.py','electron/main.js','electron/settings.html','electron/settings.js','electron/runtime/electron.exe','packaging/Start-Tray.ps1','assets/icons/Airplay2PC-logo.ico')) {
     if (-not (Test-Path -LiteralPath (Join-Path $installRoot $required))) { throw "Incomplete installation: $required" }
 }
 if (-not $NoShortcut) {

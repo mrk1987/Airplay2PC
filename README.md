@@ -1,34 +1,40 @@
 ![Airplay2PC - AirPlay audio on Windows](assets/banner.png)
 
-# Airplay2PC
+# Airplay2PC — contribution branch
 
 An AirPlay 2 audio receiver for Windows, built on
 [openairplay/airplay2-receiver](https://github.com/openairplay/airplay2-receiver)
-with playback fixes and a Windows tray app.
+and based on the original [mrk1987/Airplay2PC](https://github.com/mrk1987/Airplay2PC)
+project.
 
-I wanted to use my PC speakers alongside my other AirPlay speakers. Playback
-is clean, volume works from the iPhone, and sync sounds spot on to my ear in
-my setup. I've tested it with Spotify set to lossless streaming. I haven't
-measured the alignment in milliseconds or checked long-run drift yet.
+The original Airplay2PC project, its purpose and existing implementation are by
+Andreas (mrk1987). This repository carries that work forward as a contribution
+branch for review and proposed upstream changes; it does not claim the original
+idea or pre-existing code as Wunderebs's work.
 
-This repo contains the patches, launchers, tray app and tests.
+Changes proposed in this branch include moving settings and receiver controls
+into Electron, passing saved settings to Electron at startup, and having the
+installer provide a checksum-verified Electron runtime. The upstream project
+and its existing work remain credited to their original author; see [LICENSE](LICENSE).
 
 ## Run
 
 Download the **Windows installer** from [Releases](https://github.com/mrk1987/Airplay2PC/releases/latest)
 and run it on Windows x64. Setup needs an internet connection. It installs
-for your account and downloads Python and the receiver. Opening the app starts
-the receiver automatically. If Settings asks for a LAN interface, select your
-physical network adapter and save.
+for your account and downloads the verified Electron runtime, Python and
+receiver. Opening the app shows the Electron player and starts the receiver
+automatically. Open Settings in Electron to choose your physical LAN adapter,
+manage the receiver, and change other options.
 
 The installer is unsigned, so Windows may show an unknown-publisher warning.
 The release includes SHA-256 checksums. No administrator access is required.
 If Windows asks about the firewall, allow Python on your private network.
 
-The tray lets you start, stop and restart the receiver,
-choose a network interface, set an output delay and enable startup at login.
-See [Tray app](docs/tray-app.md) for details. For a source checkout, follow
-[Setup](docs/setup.md), then run `.\packaging\Start-Tray.ps1`.
+The tray runs quietly in the background; the Electron window is the main
+interface for playback, receiver controls and settings. See
+[App controls](docs/tray-app.md) for details. For a source checkout, follow
+[Setup](docs/setup.md), install Node.js 20+ and run `npm ci` in `electron\`,
+then launch `.\packaging\Start-Tray.ps1`.
 
 ## Documentation
 
@@ -42,9 +48,11 @@ See [Tray app](docs/tray-app.md) for details. For a source checkout, follow
 
 ## Licence
 
-My original code is [MIT licensed](LICENSE). Use it, change it, share it.
-The upstream receiver has no licence file and is downloaded separately during
-setup. Third-party code, patch context and trademarks aren't covered by
-my licence. See [Third-party notes](docs/THIRD_PARTY.md).
+This branch retains the original Airplay2PC MIT license and copyright notice.
+The notice for Wunderebs applies only to contributions made in this branch; it
+does not replace or claim ownership of the upstream project. The upstream
+receiver has no licence file and is downloaded separately during setup.
+Third-party code, patch context and trademarks aren't covered by the Airplay2PC
+license. See [Third-party notes](docs/THIRD_PARTY.md).
 
-This is an independent project, not an Apple product.
+Airplay2PC is not an Apple product and is not affiliated with Apple.

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>Airplay2PC</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="card">
+    <header class="titlebar" aria-label="Window controls">
+      <span class="brand">AIRPLAY2PC</span>
+      <nav>
+        <button data-window="settings" aria-label="Open settings" title="Settings">⚙</button>
+        <button data-window="mode" aria-label="Toggle player mode" title="Toggle player mode">⤡</button>
+        <button data-window="minimize" aria-label="Minimize">—</button>
+        <button data-window="maximize" aria-label="Maximize">□</button>
+        <button class="close" data-window="close" aria-label="Close">×</button>
+      </nav>
+    </header>
+    <div class="player-content">
+      <section class="track">
+        <div class="artwork" id="artwork"></div>
+        <div class="details">
+          <div class="title" id="title"></div>
+          <div class="artist" id="artist"></div>
+        </div>
+      </section>
+      <section class="progress-row">
+        <span id="elapsed">0:00</span><div class="progress"><i id="progress"></i></div><span id="duration">0:00</span>
+      </section>
+      <section class="controls">
+        <span class="status" id="status"></span>
+        <input id="volume" type="range" min="0" max="100" value="50" aria-label="Volume">
+        <span class="volume-value" id="volume-value">50%</span>
+        <button class="mute" id="mute" aria-label="Mute">🔊</button>
+      </section>
+    </div>
+    <div class="resize-grip" title="Drag to resize vertically" aria-label="Resize player vertically">
+      <span></span>
+    </div>
+  </main>
+  <script src="renderer.js"></script>
+</body>
+</html>
